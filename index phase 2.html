@@ -1,0 +1,256 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Little Run">
+<title>My Little Run</title>
+<style>
+:root{--bg:#fdf8f1;--card:#fffdf9;--text:#38343a;--soft:#857c84;--accent:#f4c6cf;--line:#efe5da;--sage:#dbe5d5;--lav:#e6def3}
+[data-theme=cream]{--accent:#ecd9b4}[data-theme=lavender]{--accent:#d5c8ee}[data-theme=matcha]{--accent:#c3d5b5}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:var(--bg);color:var(--text);font:16px -apple-system,sans-serif;padding:calc(env(safe-area-inset-top) + 18px) 18px calc(env(safe-area-inset-bottom) + 100px);max-width:520px;margin:auto}
+h1,h2,h3,.big{font-family:ui-serif,Georgia,serif;font-weight:600}
+h1{font-size:28px}h2{font-size:19px;margin:22px 0 10px}
+.soft{color:var(--soft);font-size:14px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:22px;padding:16px;margin-top:12px;box-shadow:0 6px 18px #7a5a4a0f;display:block;width:100%;text-align:left;color:inherit;font:inherit}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}.grid .card{margin:0}
+.big{font-size:25px}.hero{background:var(--accent);color:#38343a}.hero .soft{color:#5d525a}.sage{background:var(--sage);color:#38343a}.lav{background:var(--lav);color:#38343a}.sage .soft,.lav .soft{color:#5d525a}
+.row{display:flex;justify-content:space-between;align-items:center;gap:10px}
+.avatar{width:54px;height:54px;border-radius:50%;background:var(--accent);object-fit:cover;display:grid;place-items:center;font-size:24px;flex:none}
+label{display:block;font-size:14px;color:var(--soft);margin-top:12px}
+input,select,textarea{width:100%;font:inherit;font-size:16px;padding:12px;border:1px solid var(--line);border-radius:14px;background:#fff;color:#38343a;margin-top:4px;min-height:48px}
+.three{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px}
+.btn{width:100%;border:0;border-radius:99px;padding:15px;font:600 16px -apple-system,sans-serif;background:var(--accent);color:#38343a;margin-top:14px}
+.ghost{background:transparent;border:1px solid var(--line);color:var(--text)}
+.bar{height:10px;border-radius:9px;background:#fff9;margin-top:10px;overflow:hidden}.bar i{display:block;height:100%;background:#8da583}
+.week{display:flex;gap:6px;align-items:flex-end;height:90px}.week div{flex:1;text-align:center;font-size:12px;color:var(--soft)}.week i{display:block;background:var(--accent);border-radius:8px;min-height:4px;margin-bottom:4px}
+nav{position:fixed;left:0;right:0;bottom:0;background:var(--card);border-top:1px solid var(--line);display:flex;justify-content:space-around;align-items:center;padding:8px 4px calc(env(safe-area-inset-bottom) + 8px)}
+nav button{background:none;border:0;font-size:11px;color:var(--soft);min-width:60px;min-height:48px}
+nav span{display:block;font-size:20px}nav .on{color:var(--text);font-weight:700}
+nav .add span{width:54px;height:54px;line-height:52px;border-radius:50%;background:var(--accent);color:#38343a;margin:-26px auto 2px;font-size:30px;box-shadow:0 6px 16px #0002}
+p.note{white-space:pre-wrap;margin-top:6px}
+@media(prefers-color-scheme:dark){:root{color-scheme:dark;--bg:#211e22;--card:#2c282e;--text:#f6eff2;--soft:#b9aeb6;--line:#423b44}}
+.ph{width:100%;aspect-ratio:1;object-fit:cover;border-radius:14px;display:block}
+.cover{width:100%;max-height:340px;object-fit:cover;border-radius:22px;margin-top:12px}
+.thumb{width:64px;height:64px;object-fit:cover;border-radius:12px;margin-top:8px}
+.tools{display:flex;gap:6px;margin-top:6px}.tools button{flex:1;min-height:44px;border:1px solid var(--line);border-radius:12px;background:none;color:var(--text);font-size:16px}
+#view{position:fixed;inset:0;z-index:5;background:#000e;color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:20px}#view img{max-width:100%;max-height:75%}#view[hidden]{display:none}
+</style>
+</head>
+<body>
+<main id="app"></main>
+<nav id="nav"></nav>
+<div id="view" hidden onclick="this.hidden=true"></div>
+<script>
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>`&#${c.charCodeAt(0)};`);
+const KM=1.609344;
+let db,runs=[],me={nickname:'Runner',bio:'',theme:'blush',unit:'km',goal:50,photo:''};
+
+/* storage (IndexedDB) */
+const req=r=>new Promise((ok,no)=>{r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)});
+const store=(n,mode='readonly')=>db.transaction(n,mode).objectStore(n);
+function save(n,v){return new Promise((ok,no)=>{const t=db.transaction(n,'readwrite');t.objectStore(n).put(v);t.oncomplete=ok;t.onabort=t.onerror=()=>no(t.error)})}
+async function init(){
+  const o=indexedDB.open('my-little-run',1);
+  o.onupgradeneeded=()=>{o.result.createObjectStore('runs',{keyPath:'id'});o.result.createObjectStore('me',{keyPath:'key'})};
+  db=await req(o);
+  runs=await req(store('runs').getAll());
+  Object.assign(me,await req(store('me').get('profile')));
+  navigator.storage?.persist?.();
+  go('home');
+}
+
+/* helpers */
+const unit=()=>me.unit;
+const dist=km=>(unit()==='mi'?km/KM:km).toFixed(2)+' '+unit();
+const time=s=>`${Math.floor(s/3600)?Math.floor(s/3600)+'h ':''}${Math.floor(s%3600/60)}m ${s%60}s`;
+const pace=(s,km)=>{if(!(s>0&&km>0))return '–';const p=Math.round(s/(unit()==='mi'?km/KM:km));return `${Math.floor(p/60)}:${String(p%60).padStart(2,'0')} /${unit()}`};
+const sum=(a,k)=>a.reduce((t,r)=>t+r[k],0);
+const iso=d=>new Date(d-d.getTimezoneOffset()*6e4).toISOString().slice(0,10);
+const nice=d=>new Date(d+'T12:00').toLocaleDateString('en',{weekday:'short',month:'short',day:'numeric',year:'numeric'});
+const monday=()=>{const d=new Date();d.setHours(12,0,0,0);d.setDate(d.getDate()-(d.getDay()+6)%7);return d};
+const newest=(a,b)=>b.date.localeCompare(a.date)||b.created-a.created;
+const avatar=()=>me.photo?`<img class="avatar" src="${esc(me.photo)}" alt="Profile photo">`:'<div class="avatar">🌷</div>';
+const card=r=>`<button class="card" onclick="go('detail','${esc(r.id)}')">${cover(r)?img(cover(r),'cover'):''}<div class="soft">${nice(r.date)}</div><h3>${esc(r.title)}</h3><div class="row"><span>${dist(r.km)}</span><span>${time(r.sec)}</span><span>${pace(r.sec,r.km)}</span></div>${(r.photos||[]).filter(p=>p.type==='route').slice(0,1).map(p=>img(p,'thumb')).join('')}</button>`;
+const stat=(label,val,cls='')=>`<div class="card ${cls}"><div class="soft">${label}</div><div class="big">${val}</div></div>`;
+const options=(list,cur)=>list.map(([v,t])=>`<option value="${v}"${v===cur?' selected':''}>${t}</option>`).join('');
+const same=a=>a.map(x=>[x,x||'Choose…']);
+
+/* photos */
+const cover=r=>{const a=r.photos||[];return a.find(p=>p.id===r.cover)||a.find(p=>p.type==='run')||a[0]};
+const img=(p,cls,extra='')=>`<img class="${cls}" src="${esc(p.src)}" alt="${esc(p.caption||'Running photo')}" ${extra}>`;
+const tap=(r,p)=>`onclick="show('${r.id}','${p.id}')"`;
+function show(rid,pid){
+  const p=runs.find(r=>r.id===rid).photos.find(p=>p.id===pid);
+  $('#view').innerHTML=img(p,'')+`<p>${esc(p.caption)}</p><p>Tap to close ✕</p>`;$('#view').hidden=false;
+}
+function gallery(r,type,title){
+  const list=(r.photos||[]).filter(p=>p.type===type);
+  return `<h2>${title}</h2><div class="grid">${list.map(p=>`<div>${img(p,'ph',tap(r,p))}
+  <input placeholder="Caption" aria-label="Caption" value="${esc(p.caption)}" onchange="photo('${r.id}','${p.id}','cap',this.value)">
+  <div class="tools">${[['left','←'],['right','→'],['cover',cover(r).id===p.id?'★':'☆'],['del','✕']].map(([a,i])=>`<button aria-label="${a}" onclick="photo('${r.id}','${p.id}','${a}')">${i}</button>`).join('')}</div></div>`).join('')}</div>
+  <label>Add photos<input type="file" accept="image/*" multiple onchange="addPhotos('${r.id}','${type}',this)"></label>`;
+}
+async function update(r){await save('runs',r);runs=runs.map(x=>x.id===r.id?r:x)}
+async function photo(rid,pid,act,val){
+  const r=structuredClone(runs.find(x=>x.id===rid)),a=r.photos,i=a.findIndex(p=>p.id===pid);
+  if(act==='cap')a[i].caption=val;
+  else if(act==='cover')r.cover=pid;
+  else if(act==='del'){if(!confirm('Remove this photo?'))return;a.splice(i,1)}
+  else{const step=act==='left'?-1:1;let j=i+step;while(a[j]&&a[j].type!==a[i].type)j+=step;if(!a[j])return;[a[i],a[j]]=[a[j],a[i]]}
+  try{await update(r)}catch(e){return alert('Could not save.')}
+  if(act!=='cap'){const y=scrollY;go('detail',rid);scrollTo(0,y)}
+}
+async function shrink(file){
+  const b=await createImageBitmap(file),k=Math.min(1,1600/Math.max(b.width,b.height)),c=document.createElement('canvas');
+  c.width=b.width*k;c.height=b.height*k;c.getContext('2d').drawImage(b,0,0,c.width,c.height);
+  return c.toDataURL('image/jpeg',.82);
+}
+const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2);
+async function addPhotos(rid,type,input){
+  const files=[...input.files];input.disabled=true;
+  try{
+    const added=[];
+    for(const f of files){
+      if(!f.type.startsWith('image/')||f.size>25e6)throw 0;
+      added.push({id:uid(),type,caption:'',src:await shrink(f)});
+    }
+    const r=runs.find(x=>x.id===rid);
+    await update({...r,photos:[...(r.photos||[]),...added]});
+  }catch(e){alert('Photos not saved. Use images under 25 MB and check your free space.')}
+  go('detail',rid);
+}
+async function restore(input){
+  try{
+    const data=JSON.parse(await input.files[0].text()),ok=/^[a-z0-9]+$/;
+    const valid=r=>ok.test(r.id)&&r.km>0&&r.sec>0&&/^\d{4}-\d\d-\d\d$/.test(r.date)&&typeof r.title==='string'&&(r.photos||[]).every(p=>ok.test(p.id)&&String(p.src).startsWith('data:image/'));
+    if(!data.runs.every(valid))throw 0;
+    if(!confirm(`Restore ${data.runs.length} runs? Runs with the same ID will be replaced.`))return;
+    for(const r of data.runs)await save('runs',r);
+    runs=await req(store('runs').getAll());
+    if(data.me){me={...me,...data.me};delete me.key;await save('me',{...me,key:'profile'})}
+    go('home');
+  }catch(e){alert('This backup file could not be restored.')}
+}
+
+/* screens */
+let sort='new',range='all';
+const views={
+home(){
+  const today=iso(new Date()),month=runs.filter(r=>r.date.startsWith(today.slice(0,7)));
+  const km=sum(month,'km'),goalKm=unit()==='mi'?me.goal*KM:me.goal,pct=goalKm>0?Math.round(km/goalKm*100):0;
+  const days=[...Array(7)].map((_,i)=>{const d=monday();d.setDate(d.getDate()+i);return sum(runs.filter(r=>r.date===iso(d)),'km')});
+  const max=Math.max(...days,1);
+  const quotes=['Every run tells a story ♡','Slow miles are still miles ✿','Showing up is the win ☆','Rest days help you bloom 🌷'];
+  return `<div class="row"><div><div class="soft">${nice(today)}</div><h1>Hello, ${esc(me.nickname)} ♡</h1></div>${avatar()}</div>
+  <p class="soft">${quotes[new Date().getDate()%quotes.length]}</p>
+  <div class="card hero"><div class="soft">This month</div><div class="big">${dist(km)}</div><div class="bar"><i style="width:${Math.min(pct,100)}%"></i></div><div class="soft">${pct}% of your ${esc(me.goal)} ${unit()} goal</div></div>
+  <h2>Monthly stats ✿</h2><div class="grid">${stat('Runs',month.length,'sage')}${stat('Time',time(sum(month,'sec')),'lav')}${stat('Average pace',pace(sum(month,'sec'),km))}${stat('This week',dist(days.reduce((a,b)=>a+b)))}</div>
+  <div class="card"><div class="week">${days.map((v,i)=>`<div><i style="height:${v/max*65}px"></i>${'MTWTFSS'[i]}</div>`).join('')}</div></div>
+  <h2>Recent runs</h2>${[...runs].sort(newest).slice(0,3).map(card).join('')||'<div class="card">No runs yet. Tap ＋ to write your first story 🌷</div>'}`;
+},
+runs(){
+  const now=iso(new Date()),from={all:'',week:iso(monday()),month:now.slice(0,7),year:now.slice(0,4)}[range];
+  const by={new:newest,old:(a,b)=>newest(b,a),long:(a,b)=>b.km-a.km,fast:(a,b)=>a.sec/a.km-b.sec/b.km};
+  const list=runs.filter(r=>r.date>=from).sort(by[sort]);
+  return `<h1>My Runs</h1><div class="grid"><select onchange="range=this.value;go('runs')">${options([['all','All time'],['week','This week'],['month','This month'],['year','This year']],range)}</select><select onchange="sort=this.value;go('runs')">${options([['new','Newest'],['old','Oldest'],['long','Longest'],['fast','Fastest']],sort)}</select></div>${list.map(card).join('')||'<div class="card">No runs here yet ☆</div>'}`;
+},
+add(id){
+  const r=runs.find(x=>x.id===id)||{date:iso(new Date())};
+  const num=(n,label,val,extra='')=>`<label>${label}<input name="${n}" type="number" inputmode="decimal" min="0" step="any" value="${esc(val)}" ${extra}></label>`;
+  const t=r.sec;
+  return `<h1>${id?'Edit run':'Add a run'} ✿</h1><form id="f" data-id="${esc(id||'')}">
+  <label>Title<input name="title" required maxlength="80" placeholder="Morning jog" value="${esc(r.title)}"></label>
+  <label>Date<input name="date" type="date" required max="${iso(new Date())}" value="${esc(r.date)}"></label>
+  ${num('dist',`Distance (${unit()})`,r.km?+(unit()==='mi'?r.km/KM:r.km).toFixed(3):'','required')}
+  <div class="three">${num('h','Hours',t?Math.floor(t/3600):'')}${num('m','Minutes',t?Math.floor(t%3600/60):'','max="59"')}${num('s','Seconds',t?t%60:'','max="59"')}</div>
+  <div class="card sage"><div class="soft">Average pace (automatic)</div><div class="big" id="pace">${pace(r.sec,r.km)}</div></div>
+  <div class="grid">${num('cal','Calories',r.cal)}${num('hr','Avg heart rate',r.hr,'max="250"')}${num('maxhr','Max heart rate',r.maxhr,'max="250"')}
+  <label>Weather<select name="weather">${options(same(['','Sunny ☀️','Cloudy ☁️','Rainy 🌧️','Windy 🍃','Cool ❄️','Hot 🥵']),r.weather||'')}</select></label></div>
+  <label>Mood<select name="mood">${options(same(['','Happy 😊','Strong 💪','Calm 🌿','Tired 😮‍💨','Proud 🌟']),r.mood||'')}</select></label>
+  <label>Location<input name="place" value="${esc(r.place)}"></label>
+  <label>Caption<input name="caption" value="${esc(r.caption)}"></label>
+  <label>Personal notes<textarea name="notes" rows="3">${esc(r.notes)}</textarea></label>
+  <button class="btn">Save run ♡</button></form>`;
+},
+detail(id){
+  const r=runs.find(x=>x.id===id);
+  const extra=[['Calories',r.cal],['Avg heart rate',r.hr],['Max heart rate',r.maxhr],['Weather',r.weather],['Mood',r.mood],['Location',r.place]].filter(x=>x[1]);
+  return `<div class="soft">${nice(r.date)}</div><h1>${esc(r.title)}</h1>${cover(r)?img(cover(r),'cover',tap(r,cover(r))):''}
+  <div class="card hero"><div class="soft">Distance</div><div class="big">${dist(r.km)}</div></div>
+  <div class="grid" style="margin-top:10px">${stat('Duration',time(r.sec),'lav')}${stat('Pace',pace(r.sec,r.km),'sage')}${extra.map(x=>stat(x[0],esc(x[1]))).join('')}</div>
+  ${[['Caption',r.caption],['Notes',r.notes]].filter(x=>x[1]).map(x=>`<div class="card"><div class="soft">${x[0]}</div><p class="note">${esc(x[1])}</p></div>`).join('')}
+  ${gallery(r,'route','Route screenshots ✿')}${gallery(r,'run','Running memories 🌷')}
+  <button class="btn" onclick="go('add','${esc(id)}')">Edit</button><button class="btn ghost" onclick="removeRun('${esc(id)}')">Delete</button>`;
+},
+memories(){
+  const list=[...runs].sort(newest).filter(r=>r.photos?.length);
+  return '<h1>Memories 🌷</h1>'+(list.map(r=>`<div class="card"><div class="soft">${nice(r.date)}</div><h3>${esc(r.title)}</h3><div class="grid">${r.photos.map(p=>`<div>${img(p,'ph',tap(r,p))}<div class="soft">${esc(p.caption)}</div></div>`).join('')}</div><button class="btn ghost" onclick="go('detail','${r.id}')">Open run</button></div>`).join('')||'<div class="card lav">No photos yet. Open a run to add some ♡</div>');
+},
+profile(){
+  return `<div class="row"><h1>Profile</h1>${avatar()}</div><form id="p">
+  <label>Profile photo<input name="photo" type="file" accept="image/*"></label>
+  <label>Nickname<input name="nickname" required maxlength="30" value="${esc(me.nickname)}"></label>
+  <label>About me<textarea name="bio">${esc(me.bio)}</textarea></label>
+  <label>Theme<select name="theme">${options([['blush','Blush Pink'],['cream','Cream'],['lavender','Lavender'],['matcha','Matcha Green']],me.theme)}</select></label>
+  <label>Distance unit<select name="unit">${options([['km','Kilometers'],['mi','Miles']],me.unit)}</select></label>
+  <label>Monthly goal (in your unit)<input name="goal" type="number" inputmode="decimal" min="1" step="any" required value="${esc(me.goal)}"></label>
+  <button class="btn">Save profile</button></form>
+  <button class="btn ghost" onclick="backup()">Back up my runs (JSON)</button><label>Restore from backup<input type="file" accept=".json,application/json" onchange="restore(this)"></label>`;
+}};
+
+function go(v,id){
+  document.documentElement.dataset.theme=me.theme;
+  $('#app').innerHTML=views[v](id);
+  $('#nav').innerHTML=[['home','⌂','Home'],['runs','☰','My Runs'],['add','+','Add Run'],['memories','✿','Memories'],['profile','♡','Profile']].map(([k,i,t])=>`<button class="${k===v?'on ':''}${k}" onclick="go('${k}')"><span>${i}</span>${t}</button>`).join('');
+  scrollTo(0,0);
+}
+
+const read=f=>{const d=Object.fromEntries(new FormData(f));const n=k=>Number(d[k])||0;return {d,km:n('dist')*(unit()==='mi'?KM:1),sec:Math.round(n('h')*3600+n('m')*60+n('s'))}};
+addEventListener('input',e=>{const f=e.target.closest('#f');if(f){const x=read(f);$('#pace').textContent=pace(x.sec,x.km)}});
+
+addEventListener('submit',async e=>{
+  e.preventDefault();const f=e.target;
+  try{
+    if(f.id==='f'){
+      const {d,km,sec}=read(f);
+      if(!d.title.trim())return alert('Please add a title.');
+      if(!(km>0&&sec>0))return alert('Distance and time must be more than zero.');
+      const old=runs.find(r=>r.id===f.dataset.id);
+      const {dist:_,h,m,s,...rest}=d;
+      const run={...old,...rest,km,sec,pace:sec/km,visibility:'private',id:old?.id||Date.now().toString(36)+Math.random().toString(36).slice(2),created:old?.created||Date.now()};
+      await save('runs',run);
+      runs=runs.filter(r=>r.id!==run.id).concat(run);
+      go('detail',run.id);
+    }else{
+      const d=Object.fromEntries(new FormData(f));
+      let photo=me.photo;
+      if(d.photo.size){
+        const img=await createImageBitmap(d.photo),c=document.createElement('canvas'),side=Math.min(img.width,img.height);
+        c.width=c.height=300;c.getContext('2d').drawImage(img,(img.width-side)/2,(img.height-side)/2,side,side,0,0,300,300);
+        photo=c.toDataURL('image/jpeg',.85);
+      }
+      me={...me,...d,photo,goal:Number(d.goal)};
+      await save('me',{...me,key:'profile'});
+      go('home');
+    }
+  }catch(err){alert('Could not save. Please try again.')}
+});
+
+async function removeRun(id){
+  if(!confirm('Delete this run? This cannot be undone.'))return;
+  await req(store('runs','readwrite').delete(id));
+  runs=runs.filter(r=>r.id!==id);go('runs');
+}
+function backup(){
+  const a=document.createElement('a');
+  a.href=URL.createObjectURL(new Blob([JSON.stringify({runs,me})],{type:'application/json'}));
+  a.download=`my-little-run-${iso(new Date())}.json`;a.click();
+}
+init().catch(()=>$('#app').textContent='Storage is unavailable. Turn off Private Browsing and reload.');
+</script>
+</body>
+</html>
